@@ -1,79 +1,58 @@
 # NirmaanVoiceKit
 
-![NirmaanVoiceKit: voice layer for construction and realty software](NirmaanVoiceKit-Thumbnail.png)
+[![NirmaanVoiceKit: watch the demo on YouTube](NirmaanVoiceKit-Thumbnail.png)](https://www.youtube.com/watch?v=5FnBt7R6MHs)
 
-A voice layer (SDK) for construction and realty companies, designed to sit on top of the software they already use. Tap the mic and speak in any language: a stock receipt or issue, a stock question, a transfer, a check-in, a work-progress update. Speech is transcribed, an LLM extracts a structured command, deterministic code validates it against your own sites, materials, units and stock, shortages are raised to the manager as a requisition, and a labelled simulated connector books the result (no real ERP is connected). The phone replies in the language you spoke; the right-hand panel shows every pipeline stage.
+**Demo video:** https://www.youtube.com/watch?v=5FnBt7R6MHs
 
-**Submission files:** `NirmaanVoiceKit-Pitch-Deck.pdf` (deck), `idea.txt`, `impact.txt`, `prompt.txt` (one prompt, with the agent plan and lessons learned, that rebuilds the app).
+A voice layer (SDK) for construction and realty software. Tap the mic and speak in any language: receive or issue material, ask for stock, transfer, check in, update work progress. The app turns speech into a structured command, validates it in code against your sites, materials, units and stock, asks for approval where needed, books it and replies in your language.
 
-## Start here (no API keys needed)
+Built for India Runs on Voice (Scaler x Wispr Flow), theme Livelihoods and small business.
+
+## How it works
+
+Six stages, each shown live in the right-hand panel: **audio → speech → extract → validate → workflow → connector**.
+
+- The LLM only maps language to a command. Code decides stock, permissions and approval.
+- A shortage becomes a requisition "to the manager". Attendance uses phone location as a flag, never a block.
+- The connector is a labelled simulator (no real ERP is connected). Set `CONNECTOR_WEBHOOK_URL` to POST approved actions to your own endpoint.
+- The Setup tab stands in for master data that would come from the company's existing software.
+
+## Run
 
 ```sh
-docker compose up --build        # then open http://localhost:3000
+docker compose up --build
 ```
 
-No `.env` is needed. Without keys the LLM is the built-in `rules` parser (simulated, no AI, labelled on screen) and speech is a typed text box (`http://localhost:3000/?text=1`). First steps: click "Load demo data" in the left panel, then say or type "10 bags of cement received at Tower A".
+Open http://localhost:3000. No API keys or `.env` are needed: without keys the LLM is a built-in rules parser and speech is a typed text box (`/?text=1`). Click "Load demo data", then try "10 bags of cement received at Tower A".
 
-`scripts/up.sh` does the same quietly (one line of output); add `--profile local-llm` for the optional local model.
+Stop with `docker compose down` (add `-v` to delete the saved database). `scripts/up.sh` is a quiet version of the start command.
 
-Stop: `docker compose down` (add `-v` to also delete the saved database).
+## Models
 
-**Optional keyless AI** (heavier, less accurate): download the local models once, then start the `local-llm` profile.
+Pick them at runtime in the top bar, or set keys in `.env` (copy `.env.example`).
 
-```sh
-mkdir -p models/faster-whisper-small && cd models/faster-whisper-small
-for f in config.json model.bin tokenizer.json vocabulary.txt; do curl -L -O https://huggingface.co/Systran/faster-whisper-small/resolve/main/$f; done
-cd ..
-curl -L -O https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
-cd ..
-docker compose --profile local-llm up --build
-```
+| | Default when its key is set | Alternatives |
+|---|---|---|
+| Speech | Sarvam saaras:v4 (`SARVAM_API_KEY`) | Wispr Flow (`WISPR_API_KEY`), local Whisper small |
+| LLM | OpenAI gpt-4.1-mini (`OPENAI_API_KEY`) | Anthropic claude-haiku-5-5 (`ANTHROPIC_API_KEY`), local Qwen2.5-0.5B, rules parser |
 
-Then pick "Whisper (local, no key)" and "Local model" in the top bar. Quality is low: the local LLM extracted 5 of 204 test phrases correctly (the rules parser, 138), and local Whisper is usable for Hindi and English but poor for Bengali. Use it to show keyless AI, not for the main demo. Details: `models/README.md`.
+Without keys: local Whisper if its model is in `models/`, else none; LLM falls back to the rules parser. The local models are optional (download steps in `models/README.md`, then `docker compose --profile local-llm up --build`). They are for keyless demos only: the local LLM is not accurate enough for real use.
 
-## Hackathon: India Runs on Voice (Scaler x Wispr Flow)
-
-Theme: Livelihoods and small business (Round 2 prototype). Demo video: add link before submitting. Pitch deck: `NirmaanVoiceKit-Pitch-Deck.pdf`.
-
-## Configuration
-
-Copy `.env.example` to `.env` and fill in only what you need. Put comments on their own line, never after a value. `.env` is git-ignored.
-
-| Variable | Purpose |
-|---|---|
-| `SARVAM_API_KEY` | Speech-to-text (Sarvam saaras:v4). Default STT when set |
-| `WISPR_API_KEY` | Speech-to-text (Wispr Flow) |
-| `OPENAI_API_KEY` | LLM extraction and replies. Default LLM when set |
-| `ANTHROPIC_API_KEY` | LLM extraction and replies. Used when no OpenAI key is set |
-| `STT_PROVIDER`, `LLM_PROVIDER` | Optional overrides: `sarvam`, `wispr`, `whisper_local` / `openai`, `anthropic`, `local`, `rules` |
-| `LLM_MODEL` | Optional model name. Defaults: `gpt-4.1-mini`, `claude-haiku-5-5` |
-| `CONNECTOR_WEBHOOK_URL` | Optional. Approved actions are POSTed here; a 2xx response counts as booked |
-| `DB_PATH`, `TZ` | SQLite path (Docker: `/data/app.db`) and time zone (default `Asia/Kolkata`) |
-
-The rest (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_FILE`, `WHISPER_MODEL_DIR`, `WHISPER_THREADS`, `WISPR_LANGUAGES`) is explained in `.env.example`.
-
-**Default selection:** speech is Sarvam, then Wispr, then local Whisper if its model is in `models/`, else none. The LLM is OpenAI, then Anthropic, then `rules`. The local LLM is never picked automatically. The STT and LLM dropdowns in the status strip switch providers at runtime (reset on restart); unavailable ones are disabled with the reason.
-
-**Status labels** (status strip and `GET /api/health`): **live** (real provider with a key), **simulated** (the `rules` parser or the connector simulator), **key not set** (the stage fails with that note, never a crash).
-
-## Development without Docker
+## Develop
 
 ```sh
 cd backend && python3.12 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
-.venv/bin/python -m pytest -q          # backend tests
+python -m pytest -q                          # backend tests
 
 cd frontend && npm install && npm run dev    # http://localhost:5173
 npx tsc --noEmit && npm run build            # frontend checks
 ```
 
-Ports: `3000` frontend (nginx, proxies `/api`), `8000` backend (health at `/api/health`, OpenAPI at `/docs`).
+- `backend/app/`: FastAPI app, `pipeline.py` (the six stages), `validation.py` (rules), `llm/` and `stt/` (provider adapters), SQLite in `db.py`.
+- `frontend/src/`: React and Vite UI (phone view, workflow panel, setup and data tabs).
+- `scripts/e2e/`: randomized API test, phrase matrix and browser flows.
 
-## Limits
+## Submission files
 
-- Prototype: SQLite, a single instance, no authentication, no manager decision step (an approved shortage is only raised as a requisition "to the manager").
-- No real ERP is connected. The connector is a simulator unless `CONNECTOR_WEBHOOK_URL` is set.
-- The Wispr Flow adapter is untested against the live API (no key; access is by approval). Anthropic was tested live with `claude-haiku-5-5`: 173 of 204 matrix phrases, where most misses are clarification questions and nothing was booked wrongly.
-- Speech was tested on short generated and recorded clips (Hindi, Bengali, English), not real site audio or noise.
-- The LLM can map a rare unknown material to a similar configured one, so review critical entries. Code still checks sites, units and stock.
-- If your shell exports `ANTHROPIC_API_KEY` or `ANTHROPIC_BASE_URL`, those win over `.env` when you run the backend outside Docker.
+`NirmaanVoiceKit-Pitch-Deck.pdf` (deck), `idea.txt`, `impact.txt`, and `prompt.txt` (one prompt, with the agent plan and lessons learned, that rebuilds the app).
