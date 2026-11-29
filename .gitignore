@@ -1,0 +1,18 @@
+.env
+__pycache__/
+.venv/
+node_modules/
+dist/
+backend/data/
+*.sqlite3
+models/*
+!models/README.md
+!models/.gitkeep
+
+# local working files, not part of the submission
+/deck/
+/docs/
+/CLAUDE.md
+/requirements.txt
+/submission-brief.txt
+.impeccable/

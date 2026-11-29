@@ -1,0 +1,56 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The dropdown shows "Local model" as unreachable until the local-llm profile is up.
+      LLM_BASE_URL: http://llm:8080/v1
+      LOCAL_MODEL_FILE: ${LLM_MODEL_FILE:-qwen2.5-0.5b-instruct-q4_k_m.gguf}  # shown in the LLM dropdown
+      TZ: ${TZ:-Asia/Kolkata}  # attendance times are shown in server time
+    volumes:
+      - appdata:/data
+      - ./models:/models:ro  # optional local models (Whisper speech-to-text)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      NGINX_ENTRYPOINT_QUIET_LOGS: "1"
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Opt-in: `docker compose --profile local-llm up`. Default `up` pulls nothing.
+  # Serves a GGUF file you placed in ./models (see models/README.md); never downloads.
+  llm:
+    profiles: ["local-llm"]
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: ["-m", "/models/${LLM_MODEL_FILE:-qwen2.5-0.5b-instruct-q4_k_m.gguf}", "--host", "0.0.0.0", "--port", "8080", "-c", "4096", "--alias", "local"]
+    expose:
+      - "8080"
+    volumes:
+      - ./models:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+volumes:
+  appdata:

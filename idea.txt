@@ -1,0 +1,14 @@
+NirmaanVoiceKit
+--------------
+
+1. The Problem:
+Construction and realty sites run on spoken instructions, phone calls and handwritten registers. A supervisor says that cement has arrived or that a team needs more bags tomorrow, and someone later copies that into one of roughly eight to ten registers covering material receipt, material issue, cement, labour and other activity. Attendance and work progress are chased the same way. Stock is counted by hand, shortages are often noticed only when work stops, and copy errors go unnoticed until someone reconciles the books. Discussions with two realty companies describe this pattern, and SocietyKit, previously developed for one of them, is already in the market. These are not industry statistics, so whether other companies work the same way must still be checked.
+
+2. Who Has This Problem:
+Everyone on a site: workers and storekeepers who record receipts and issues, supervisors and site engineers who report progress and attendance, and managers who approve requisitions and need to see stock. The companies that run these sites, construction contractors and realty developers, carry the cost through delayed work, wasted time and inventory losses. The first evidence is two realty companies, so the roles, languages, devices and software used at other companies are not yet known.
+
+3. The Voice-First Product:
+NirmaanVoiceKit is a voice layer, an SDK, for construction and realty companies. A user taps one microphone button and speaks in any language. The speech is transcribed and translated to English, an AI model extracts a structured command, and code checks it against the company's own sites, materials, units, stock and work checklist before anything is saved. One layer covers stock receipts, issues and transfers, stock questions for one, several or all items, requisitions raised to the manager when stock is short, attendance with the phone's location, work progress against a checklist, and a stock forecast with unusual-issue alerts. The reply comes back in the user's own language. The AI never decides stock, permissions or approval. NirmaanVoiceKit is meant to sit on top of the software a company already uses, not to replace it. The first release books through a labelled simulator rather than a real system, and the screen says so. Speech and AI engines can be switched at runtime; the Wispr Flow speech adapter is built to its official documentation but has not been tested live because no API key was available.
+
+4. Why Voice Comes First:
+Site staff work with busy hands, often in noise and dust, and instructions already arrive by speech in whatever language they use. They do not stop to navigate forms. Voice turns the sentence they already said into a checked record. Voice is the input, not the authority: visible review, confirmation for shortages and a typed fallback keep the process correct when speech recognition misses a word.

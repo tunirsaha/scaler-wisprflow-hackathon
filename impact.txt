@@ -1,0 +1,28 @@
+# NirmaanVoiceKit - Impact and Vision
+----------------------------------
+
+**1. Who Benefits**
+
+Workers and storekeepers who record receipts and issues, supervisors and site engineers who report progress and attendance, managers who approve requisitions and need live stock, and the construction and realty companies that employ them. Staff gain a faster way to record what they already say aloud, in their own language. Companies gain stock visibility, attendance records and an audit trail without retyping. The evidence so far is discussions with two realty companies and SocietyKit, a product already in the market that was developed for one of them, so these benefits remain a hypothesis until more companies confirm the workflow.
+
+**2. What Changes**
+
+Today, material movements, attendance and progress are written down after the fact, stock is reconciled by hand, and shortages surface when work stops. NirmaanVoiceKit lets a person speak a receipt, an issue, a check-in, a progress update or a stock question in any language, shows the interpreted fields, validates them against the company's own setup in code, and books the result through a labelled simulated connector in this release. Shortages become requisitions raised to the manager, and a forecast and unusual-issue alerts warn earlier. Because it is a layer on top of existing software, the existing system stays the system of record. The intended changes are less retyping, fewer transcription errors and earlier shortage detection. None of this is measured yet.
+
+**3. How We Measure Success**
+
+The metrics below are pilot targets, to be set after a baseline has been measured at the pilot site. They are not results, and no figures are claimed.
+
+- Time from voice command to confirmed record, compared with the handwritten process.
+- Correct intent, material, quantity, unit and site extraction rate in reviewed samples.
+- Share of extracted fields accepted without correction.
+- Shortages identified before an issue is made.
+- Requisitions correctly routed to the manager.
+- Duplicate or incorrect record rate.
+- Adoption and repeat use by role.
+
+**4. Main Risk**
+
+The main risks are: speech recognition accuracy in noisy sites and in mixed-language speech; evidence that rests on two realty companies; integration with each company's existing software, which is unverified and must be validated vendor by vendor; and the Wispr Flow speech adapter, which could not be tested live without an API key. Small local models were tested as a keyless fallback and were not usable. Mitigations: people confirm shortages; deterministic code validates material, unit, quantity, site and stock; every action is audited with its original utterance; and the system never invents facts such as stock values or approvals. Uncertain recognition asks the user to clarify rather than guessing.
+
+**Our vision:** Make every site instruction, in the worker's own language, become a checked and auditable record in the software the company already runs.

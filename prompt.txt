@@ -1,0 +1,563 @@
+# ONE-SHOT BUILD PROMPT: NirmaanVoiceKit (voice layer for construction and realty operations)
+
+Paste this whole file into a coding agent that can run commands and spawn sub-agents (this repository was built with Claude Code), in an empty git repository. It reproduces the finished prototype
+(the one in this repository) by acting as a lead engineer who writes a contract first and then spins up
+agents in parallel. It replaces the original RecallOS prompt. Everything here was learned by building the real thing;
+the "Lessons" section lists every trap we actually hit.
+
+You are the LEAD. You think, decide, write the contract, spawn agents, review their work, rebuild the
+Docker stack, test it for real and fix what breaks. Agents do the bulk of the typing.
+
+--------------------------------------------------------------------------------------------------
+0. WHAT YOU ARE BUILDING AND WHY
+--------------------------------------------------------------------------------------------------
+
+Event: "India Runs on Voice", a Scaler x Wispr Flow hackathon (https://hackos.scaler.com/wispr/).
+Brief: take something people in India do today by typing, tapping or filling forms and make it work by
+voice. Theme chosen: 4 "Livelihoods and small business". Teams build with Wispr Flow in the loop;
+no stack is mandated.
+
+Deliverables the organisers read (their build requirements):
+ 1. Public GitHub repo. docker-compose.yml starts the app with ONE command. The app must start and
+    show its main screen with NO secret keys (features that need a key show "key not set"). About 300+
+    lines of original code written during the hackathon.
+ 2. Demo video on YouTube (public or unlisted), 3 minutes or less.
+ 3. Pitch deck PDF. They read the TEXT, not the pictures. It must cover: problem and solution; who it is
+    for and how many; what it depends on (voice tools, AI models, services) and what happens if they get
+    costly or stop; launch plan. Slide count is not specified (we used 9 to 10).
+ 4. Optional live link (small bonus). Deadline: 29 Nov (landing page) / 30 Nov 11:59 pm (requirements
+    file): aim for the earlier date.
+
+Product: NirmaanVoiceKit, a voice layer (SDK) for construction and realty companies that sits on top of the
+software they already use (it does not replace it and is not pitched as a standalone app). A supervisor or worker taps a mic on a phone-shaped screen and speaks in any
+Indian language. The app transcribes, translates to English for extraction, extracts a structured
+command with an LLM, validates it with deterministic code against the user's own setup (sites,
+materials, units, stock, checklist), asks for approval where needed, calls a connector (a clearly
+labelled simulator unless a webhook is set) and shows the result in the user's own language. A
+right-hand panel shows every pipeline stage as a vertical animated workflow. The same screen combines
+what a worker, a site-inspection engineer and a manager would each see: it demonstrates capabilities,
+it is not one role's UI.
+
+Evidence base (be honest about it): discussions with two realty companies (verbal coordination, 8 to 10
+handwritten registers: material in, material out, cement, labour ...); SocietyKit, previously developed for
+one of them, is already in the market. None of this is an industry statistic; everything else is a
+hypothesis. Never invent customers, metrics, pilots or ERP integrations.
+
+Capabilities (all built and verified in the reference build):
+ - Setup: user-defined sites (with optional latitude, longitude, radius), materials per site (unit,
+   opening stock), a work CHECKLIST of standard checkpoints, "Load demo data", "Wipe setup".
+   Nothing is hardcoded: site names may be Tower A, Block F, Wing 2, Plot 7, anything.
+ - Voice commands: material receipt, issue (with shortage -> purchase requisition raised to the manager),
+   stock query for ONE, SEVERAL or ALL items, site-to-site transfer, attendance check-in and check-out
+   with phone location (captured, not verified), work progress against checklist items (never goes
+   down; wrong entries can be deleted), purchase requisitions list.
+ - Insights: stock forecast (7-day moving average, days left, suggested reorder) and an unusual-issue
+   alert (robust outlier test). Labelled estimates; demo history is labelled demo.
+ - Replies in the user's own language (LLM rewrites the deterministic English message; a number guard
+   falls back to English).
+ - Runtime provider switch for speech-to-text and LLM from dropdowns in the top bar.
+ - Keyless fallbacks: offline rules parser (simulated), local Whisper (speech), local llama.cpp model.
+
+Out of scope (say so in the deck): real ERP integrations (connectors to existing software are to be validated
+per vendor), voice-driven setup (setup data would come from the existing software), a manager decision step on
+requisitions, Postgres, Temporal, diarisation, TTS, native Android, phone-call recording, authentication,
+multi-tenancy, automatic supplier orders.
+
+--------------------------------------------------------------------------------------------------
+1. HOW TO RUN THIS PROMPT (orchestration)
+--------------------------------------------------------------------------------------------------
+
+Operating rules for the lead:
+ - CONTRACT FIRST. Write docs/CONTRACT.md before spawning any agent. Agents build against it in
+   parallel. When requirements change, append a new "Round N" section to the contract FIRST, then brief
+   agents. Later rounds supersede earlier ones where they conflict.
+ - ONE OWNER PER FOLDER. Each agent brief names the only paths it may edit. Backend agents never touch
+   frontend/, frontend agents never touch backend/, infra agents own only Docker and docs files.
+   Never run two agents that edit the same file at the same time. If an agent is running on a folder
+   and you need more there, send it a message (SendMessage) instead of spawning a second one.
+ - MODEL TIERS. Thinking work (backend logic, frontend components, test campaigns, deck) = Sonnet.
+   Mechanical work (Dockerfiles, compose, .env.example, README skeleton, doc rewrites, dead-code
+   cleanup, adding one small UI section from an exact spec) = Haiku. Do not use anything bigger for
+   agents. The lead itself decides, integrates and debugs.
+ - BACKGROUND + NOTIFICATIONS. Spawn agents with run_in_background. Do not poll. When a notification
+   arrives, read the report, check the claims yourself (see Verification), then continue.
+ - VERIFY, DO NOT TRUST. An agent saying "tests pass" is not evidence. Rebuild the stack and call the
+   real endpoints, take real screenshots, and read them. Agents also tend to claim things they did not
+   look at: read the "not verified" lines of every report and test those parts.
+ - PROTECT THE USER'S DATA. Test campaigns run against a SCRATCH backend (own DB_PATH, own port) and a
+   scratch Vite dev server, never against the stack that holds the user's data. Never print secrets.
+ - ASK ONLY WHEN BLOCKED. Choose sensible defaults, state them in one line, move on.
+ - HONESTY. Label every stage and result live, simulated, failed, key not set. Never label non-Wispr
+   speech-to-text as Wispr. Never claim an ERP write the connector did not confirm. No invented numbers.
+
+Agent roster (the order of waves matters; agents inside a wave run in parallel):
+
+ WAVE 1 (after the contract exists)
+  A1 Backend core            Sonnet  owns backend/        FastAPI app, SQLite, adapters, pipeline, tests
+  A2 Frontend core           Sonnet  owns frontend/       Vite + React + TypeScript UI against the contract
+  A3 Infra                   Haiku   owns Docker files, .env.example, README.md, .dockerignore
+  A4 Docs                    Haiku   owns idea.txt, impact.txt and the README skeleton
+ WAVE 2 (after wave 1 is merged and the stack runs)
+  A5 Configurable setup      Sonnet  backend + A6 frontend (sites, materials, units, demo data, validation)
+  A6 Setup UI                Sonnet  frontend
+  A7 Reply in user language  Sonnet  backend; A8 simple phone UI Sonnet frontend
+  A9 Provider switch + local model eval  Sonnet (backend providers) and a separate Sonnet for the
+     llama.cpp service + eval script (owns docker-compose.yml llm service and scripts/)
+ WAVE 3 (workflows, one backend and one frontend agent per round, run in parallel)
+  Round 5 attendance with location, status update, transfer
+  Round 6 status guarded by the checklist
+  Round 9 purchase requisition raised to the manager, no lowering of progress, delete wrong entries
+  Round 10 insights: forecast and unusual-issue alerts
+  (Frontend rounds 7 and 8: left menu with Setup and My Data tabs, vertical animated workflow, phone redesign)
+ WAVE 4 (quality)
+  A10 Impeccable polish      Sonnet  frontend: fonts, spacing scale, minimal colour, collapsible site blocks
+  A11 E2E test campaign      Sonnet  owns scripts/e2e/: randomized API fuzz (2500+ operations against an
+                                     oracle), LLM phrase matrix (about 350 real LLM calls), headless
+                                     Chrome UI flows. REPORTS bugs; the lead fixes them.
+  A12 Theme + wordmark       Sonnet  frontend tokens from the event website
+ WAVE 5 (submission material)
+  A13 Pitch deck             Sonnet  owns deck/: HTML slides printed to PDF at the repo root with headless Chrome
+  The lead records nothing: the human records the video and pushes the repository.
+
+Agent brief template (use it for every agent; keep it exact and short):
+  1. Which sections of docs/CONTRACT.md to read first (all rounds; later rounds win).
+  2. "You own ONLY <paths>. Do not touch <others>, .env, or the user's live stack. Never print keys."
+  3. The task as a checklist of behaviours, with exact messages and JSON shapes copied from the contract.
+  4. The verification it must run and show: tests, live calls with the real .env on a free port with a
+     scratch DB, screenshots at 1440 and 390 px, overflow and console-error check.
+  5. "Final report under N words: files changed, what you verified, deviations, what you did NOT verify."
+
+--------------------------------------------------------------------------------------------------
+2. ENVIRONMENT AND SECRETS
+--------------------------------------------------------------------------------------------------
+
+Machine facts that shaped decisions: macOS, Colima as the Docker runtime with a 2 GiB VM and ~15 GiB
+disk, the standalone `docker-compose` binary (the `docker compose` plugin and buildx are NOT
+installed), Node 22, Python 3.12 venv at backend/.venv, Chrome installed for headless screenshots.
+
+.env (git-ignored; the app must start without it):
+  SARVAM_API_KEY=       speech-to-text default
+  WISPR_API_KEY=        optional second speech option (untested without a key)
+  OPENAI_API_KEY=       LLM default
+  ANTHROPIC_API_KEY=    optional second LLM (claude-haiku-5-5; tested live: 8/8 spot checks, 173/204 phrases)
+  STT_PROVIDER=         optional override: sarvam | wispr | whisper_local
+  LLM_PROVIDER=         optional override: openai | anthropic | local | rules
+  LLM_MODEL=            optional model name for the selected LLM
+  WHISPER_MODEL_DIR=    optional (default /models/faster-whisper-small)
+  CONNECTOR_WEBHOOK_URL= optional; only an http(s) URL counts
+RULES for .env and .env.example: NEVER put a "# comment" after a value. Docker Compose keeps the comment
+text as the value (we had LLM_MODEL="# optional" and every OpenAI call failed). Put comments on their own
+line. The backend also drops any listed variable whose value starts with "#" at startup (app/__init__.py).
+A shell that already exports ANTHROPIC_API_KEY or ANTHROPIC_BASE_URL overrides .env when the backend runs
+outside Docker (python-dotenv does not override existing variables): unset them when testing a key.
+Never read .env into chat output. Tell the human to rotate any key that appeared in a conversation.
+
+--------------------------------------------------------------------------------------------------
+3. STACK DECISIONS (already made; do not reopen)
+--------------------------------------------------------------------------------------------------
+
+ - Backend: Python 3.12, FastAPI, SQLite (stdlib sqlite3), httpx, python-multipart, python-dotenv,
+   openai, anthropic, sarvamai, faster-whisper, pytest. ONE service. No NestJS, no Temporal, no Postgres.
+ - Frontend: Vite + React + TypeScript, plain CSS with tokens, no UI framework, no router, no state
+   library, hand-written inline SVG (map graphic, icons). Fonts bundled through @fontsource packages
+   (no external font requests): Plus Jakarta Sans (body), DM Sans (headings), DM Serif Display italic
+   (wordmark emphasis), Noto Sans Devanagari and Noto Sans Bengali as fallbacks so Hindi and Bengali
+   replies render in a matching style.
+ - Packaging: docker-compose.yml with backend (8000) and frontend (3000, nginx serving the Vite build and
+   proxying /api). SQLite in a named volume. Optional compose profile `local-llm` for a llama.cpp server.
+ - The app is a mobile-first web app shown inside a phone frame (status bar with 5G, clock, battery).
+   Judges run `docker compose up` and open a URL: they do not install an APK. (Native Android and call
+   capture are roadmap items and are NOT claimed.)
+
+Providers and verified facts (re-verify against official docs before relying on any of it):
+ - Speech default: Sarvam "saaras:v4". SDK: SarvamAI(api_subscription_key=...);
+   client.speech_to_text.transcribe(file=<file object with .name>, model="saaras:v4", mode="transcribe"
+   | "translate"). REST limit 30 s of audio per call. WebM and WAV accepted. Language auto-detected when
+   omitted; response has transcript, language_code (for example hi-IN, bn-IN), language_probability.
+   mode="translate" always returns English. We call BOTH modes in parallel (thread pool): the original
+   transcript is kept and shown, the English text is what the LLM reads. A translation failure never fails
+   the request. Skip the translation when the detected language is English.
+ - Speech option 2: Wispr Flow. POST https://platform-api.wisprflow.ai/api/v1/dash/api, body field
+   `audio` = base64 of 16 kHz mono WAV (limit 25 MB or 6 minutes), optional `language` array; response
+   `text` and `detected_language`. Access is "by exclusive access" (key from platform.wisprflow.ai). The
+   official docs contradict themselves about `language` versus `properties`. The adapter is written to
+   the docs and labelled UNTESTED. It always re-encodes audio with ffmpeg to 16 kHz mono PCM WAV (written to a
+   file, not a pipe, so the header has the real length), refuses audio over 6 minutes, sends a language hint
+   list (WISPR_LANGUAGES, default en,hi,bn,ta,te,mr,gu,kn,ml,pa,ur; empty = auto-detect), retries with the legacy
+   `properties` field if the API demands it and without the language list if a code is rejected, and reports
+   the HTTP status and the API's detail text.
+ - Speech option 3 (keyless): local Whisper via faster-whisper, model folder Systran/faster-whisper-small
+   (CTranslate2 format), int8 on CPU. See Step 4 (Hugging Face models). Measured: Hindi usable, Bengali
+   garbage and slow, Indian-English synthetic clips poor. Say so in the README and the deck.
+ - LLM default: OpenAI gpt-4.1-mini with structured output (json_schema, strict). On our 14-case
+   extraction check (English, Hindi, Bengali, site words Tower/Block/Wing/Plot): gpt-4.1-mini 14/14,
+   gpt-6-luna 14/14, gpt-4o-mini 13/14, gpt-5.4-nano 13/14. Parameters differ by family (see Lessons).
+ - LLM option 2: Anthropic (claude-haiku-5-5, tested live: it rejects non-default temperature, so none is sent;
+   thinking is disabled to save tokens; structured output uses output_config json_schema with type arrays
+   converted to anyOf; the default model id must be
+   verified in the official models page).
+ - LLM option 3: local OpenAI-compatible server (llama.cpp) with a small GGUF. Result: models under
+   700 MB (Qwen2.5-0.5B 4/14, Gemma 3 270M 0/14, SmolLM2 360M 0/14) and Qwen2.5-1.5B (3/14) FAILED our
+   extraction test; on the 204-phrase matrix the Qwen 0.5B model passed only 5. Keep it as a demonstration of
+   the adapter, never for the demo.
+ - LLM option 4: `rules`, a keyword/regex parser, always labelled "simulated". It makes the app usable
+   with no keys (138 of 204 matrix phrases and 7 of 8 spoken English and Hindi clips through local Whisper).
+   It must never silently pretend to be an AI model.
+ - Selection order with no override: speech sarvam, then wispr, then local Whisper if its model files
+   exist, else none (typed text only); LLM openai, then anthropic, else rules. The local LLM is NEVER
+   auto-selected (the compose file always sets its URL but the server may not run).
+ - The runtime dropdown selection lives in memory and resets on restart. Unavailable options are
+   disabled with the reason ("key not set", "model not in models/", "unreachable").
+
+--------------------------------------------------------------------------------------------------
+4. STEP-BY-STEP BUILD (the lead's checklist)
+--------------------------------------------------------------------------------------------------
+
+STEP 1  Repository and contract
+  - git init; .gitignore (.env, __pycache__, .venv, node_modules, dist, backend/data, *.sqlite3,
+    models/* except models/README.md and models/.gitkeep); .dockerignore at the ROOT (the compose build
+    context is the root: without it `models/` (1.5 GB), .venv and node_modules are sent to Docker and the
+    build dies with "no space left on device").
+  - Write docs/CONTRACT.md (see section 5 for what it must contain).
+  - Write a short README skeleton (product, constraints, honesty rules, run commands) and keep a private
+    working-notes file for the agent team that is not pushed (see STEP 10).
+
+STEP 2  Wave 1 agents (parallel): backend core, frontend core, infra, docs. Merge. Build and start the
+  stack with `scripts/up.sh` (a 15-line script that runs `docker-compose "$@" up -d --build`, prints one
+  line on success and the last 40 log lines on failure). Hit /api/health.
+
+STEP 3  Verify wave 1 yourself. Start with no keys: the main screen must render, health must say
+  "key not set"/"simulated", nothing may crash. Then with keys.
+
+STEP 4  HUGGING FACE MODELS (local speech-to-text and the optional local LLM). This step lives in the
+  build sequence right after the providers exist and before the quality wave, because the provider
+  dropdown and the keyless fallback depend on files being present. Models are NEVER downloaded by the
+  app or by Docker at start-up (a default `docker compose up` must download nothing). The human or the
+  lead downloads them once into ./models (git-ignored; mounted read-only at /models).
+
+  4a. Local Whisper (keyless speech). Folder models/faster-whisper-small/ must contain config.json,
+      model.bin (about 484 MB), tokenizer.json, vocabulary.txt:
+
+        mkdir -p models/faster-whisper-small && cd models/faster-whisper-small
+        for f in config.json model.bin tokenizer.json vocabulary.txt; do curl -L -O https://huggingface.co/Systran/faster-whisper-small/resolve/main/$f; done
+        cd ../..
+
+      Smaller and faster, less accurate: Systran/faster-whisper-base (model.bin about 145 MB); then set
+      WHISPER_MODEL_DIR=/models/faster-whisper-base.
+      Alternative with the Hugging Face CLI: pip install -U "huggingface_hub[cli]" then
+      `huggingface-cli download Systran/faster-whisper-small --local-dir models/faster-whisper-small`.
+      Run each curl on its own line with NO trailing "# comment" (the shell passes it to curl).
+
+  4b. Optional local LLM (llama.cpp). One GGUF file in models/:
+
+        cd models
+        curl -L -O https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+        cd ..
+        scripts/up.sh --profile local-llm
+
+      (491 MB. A different file: LLM_MODEL_FILE=<file>.gguf scripts/up.sh --profile local-llm.) The `llm`
+      service uses image ghcr.io/ggml-org/llama.cpp:server with `-m /models/<file> --alias local`.
+
+  4c. VERIFY the downloads (do not trust curl): check each size against Hugging Face
+      (curl -s https://huggingface.co/api/models/Systran/faster-whisper-small/tree/main prints sizes),
+      check GGUF files start with the 4 bytes "GGUF" (head -c4), and check /api/providers shows
+      whisper_local available (reason is null) and local available once the container is healthy.
+      Then send real audio: generate a clip with the macOS voices (say -v Lekha -o hi.aiff "...";
+      afconvert -f WAVE -d LEI16@16000 hi.aiff hi.wav) and POST it to /api/voice with the
+      provider selected. Record measured accuracy and latency in the README; do not claim more.
+  4d. Memory: the Docker VM has 2 GiB. Backend with Whisper small loaded used about 0.5 GB; the llama.cpp
+      container about 0.55 GB. Both together fit; a 1 GB+ model does not safely.
+
+  PROMPT you can paste to the coding agent when the models must be fetched and wired:
+  ---
+  "Download the local models into ./models without changing any application code. 1) Whisper small:
+  the four files of Systran/faster-whisper-small into models/faster-whisper-small/ using curl -L -O per
+  file (one command per line, no trailing comments). 2) Optionally Qwen2.5-0.5B-Instruct Q4_K_M GGUF
+  into models/. Verify sizes against the Hugging Face tree API and the GGUF magic bytes. Then run
+  scripts/up.sh --profile local-llm, wait for /api/health, and print GET /api/providers filtered to the
+  speech and LLM options with their available flags and reasons. Finally POST a generated Hindi WAV to
+  /api/voice with stt=whisper_local and report transcript, language and milliseconds. Do not commit
+  anything under models/. Report what failed instead of guessing."
+  ---
+
+STEP 5  Wave 2: configurable setup, replies in the user's language, simple phone, provider switch.
+STEP 6  Wave 3: workflow rounds (attendance, status checklist, transfer, requisitions, insights).
+STEP 7  Wave 4: polish, e2e campaign, theme. Fix every bug the campaign reports (agents report; you fix).
+STEP 8  Wave 5: deck. Then the human: demo video, set VITE_DEMO_VIDEO_ID, push the repo, rotate keys.
+STEP 9  Final checks: clean-clone start (git clone to a temp folder, `docker compose up --build`, open the
+  page with no .env), 3-minute demo script rehearsal, definition of done (section 8).
+
+STEP 10  Repository hygiene before the push (do not push without the human's go-ahead).
+  - Keep working files out of the public repo with .gitignore (anchor root-level names with a leading slash so
+    backend/requirements.txt is not caught): the build contract (docs/), the deck source (deck/), the private
+    working-notes file for the agent team, the organisers' requirement text, .env, model files, tool config.
+  - Let the deck build script write the PDF straight to the repo root (no manual copy). Put the hackathon requirements, the video link and the live link
+    into the README, and put a "No API keys? Start here" section at its top: plain `docker compose up --build`
+    works with the built-in rules parser and the typed text box; the optional local AI needs the Whisper and
+    GGUF downloads from STEP 4 and `docker compose --profile local-llm up --build`, with the honest note that the
+    small local LLM is not usable and the rules parser is the better keyless demo.
+  - Dry-run `git add -n --all .`, scan the list for key-like strings, absolute paths and personal data,
+    run the tests and a clean-copy start with no .env, then ask before committing and pushing.
+
+--------------------------------------------------------------------------------------------------
+5. WHAT docs/CONTRACT.md MUST CONTAIN (write it first; agents copy shapes from it)
+--------------------------------------------------------------------------------------------------
+
+Layout: backend/ (FastAPI), frontend/ (Vite React TS), docker-compose.yml, backend/Dockerfile,
+frontend/Dockerfile (multi-stage build then nginx), frontend/nginx.conf, .env.example, README.md,
+docs/CONTRACT.md, scripts/up.sh, scripts/e2e/, scripts/eval_local_llm.py, models/, deck/.
+
+Pipeline (six fixed stages with fixed ids, in order): audio (Audio capture), speech (Speech
+understanding), extract (AI extraction), validate (Validation), workflow (Workflow engine), connector
+(ERP connector). Stage status: waiting | processing | success | warning | failed | simulated | skipped.
+Each stage carries provider, measured ms (never invented), input, output, note. A stage never reached
+is skipped. A missing key makes the stage failed with note "key not set", never an HTTP 500.
+Response shape: {action_id, stages[], result:{status, simulated, message, reply, reply_provider,
+reply_ms, reference, command, validation, needs_approval, proposed?, request?, attendance?, insight?}}.
+result.status is one of completed | pending_approval | answered | rejected | failed |
+needs_clarification | warning.
+
+Command JSON (LLM output, version 1, every field nullable except version/intent/confidence/evidence):
+intent (MATERIAL_RECEIPT, MATERIAL_ISSUE, STOCK_QUERY, PURCHASE_REQUEST, ATTENDANCE_IN, ATTENDANCE_OUT,
+STATUS_UPDATE, STATUS_QUERY, MATERIAL_TRANSFER, UNKNOWN), site, material, quantity, unit, confidence,
+evidence, needs_clarification, person, headcount, task, percent, to_site, materials (list, for a stock
+query about several items). The LLM only maps language to this schema. It NEVER decides stock,
+permissions or approval.
+
+Database (SQLite, created if missing, migrated safely, never drop user data): sites(name, lat, lng,
+radius_m), materials(site, name, unit, opening_stock), actions, ledger (stock = opening + sum of deltas;
+derived, never edited), audit, purchase_requests (status raised), attendance, work_items, checkpoints,
+demo_usage (fabricated 7-day demo history, seeded only by demo data; wipe clears it, reset keeps it).
+
+API: GET /api/health; GET and POST /api/providers; POST /api/voice (multipart audio, optional
+location JSON); POST /api/text (JSON text, optional location) [the text endpoint is the test and
+no-microphone path]; POST /api/actions/{id}/approve and /reject; PATCH /api/actions/{id};
+GET /api/actions; GET /api/setup; POST/DELETE /api/sites; PATCH /api/sites/{name} (lat, lng, radius);
+POST/PATCH/DELETE /api/materials; POST/DELETE /api/checkpoints; GET /api/stock; GET /api/attendance;
+DELETE /api/attendance/{id}; GET /api/status-items; DELETE /api/status-items/{id};
+GET /api/purchase-requests; GET /api/insights; POST /api/demo-data; POST /api/reset (clears
+transactions, keeps setup and demo history); DELETE /api/setup (wipe). Errors: 409 for deleting
+something in use, 404 unknown id, 422 invalid input.
+
+Units (fixed list in code with dimension and factor): BAG, NOS, KG, TON (1000 kg), LITRE. A spoken unit
+converts to the catalogue unit only when the dimension matches (500 KG into a TON material = 0.5 TON);
+otherwise reject with the reason. Messages use friendly unit names (bags, tons, kg, pieces, litres).
+
+Validation order (deterministic, in code):
+ 1 no sites -> rejected "No sites set up yet. Add a site or load demo data."
+ 2 site not stated: one site -> use it; several -> needs_clarification "Which site? A / B / C"
+   (a STOCK QUERY without a site lists all sites instead of asking)
+ 3 site stated but unknown -> rejected "Unknown site 'X'. Known sites: ..."
+ 4 material not set up at that site -> rejected "'Cement' is not set up at Tower C. Add it in setup."
+ 5 unit conversion or mismatch; quantity must be positive
+ 6 intent rules: receipt books stock; issue with enough stock books it; short stock proposes a purchase
+   requisition and waits (pending_approval); stock query answers from the database.
+Never hardcode words like "Tower" or "Block" anywhere in code or prompts: site, material and work-item
+names are user data. The LLM prompt receives the catalogue and must output the catalogue's spelling.
+
+Stock query: one item -> "Cement at Tower A: 18 bags in stock."; several named items -> only those;
+all items or a question with no material -> "Stock at Tower A: Cement 18 bags, Steel 2 tons, ...".
+Unknown material or site -> rejected.
+
+Requisition: approving a shortage creates a purchase request, status raised, message
+"Purchase request PR-1024 raised to the manager: 7 bags of Cement for Tower A." The phone shows two large icon-only
+buttons (a green tick = raise to manager, a red cross = cancel; aria-labels and tooltips carry the words),
+then a "Raised to manager" chip. Listed under My Data > Requisitions.
+No manager decision step, no supplier order, stock is not changed by a requisition.
+
+Attendance: check-in and check-out per person (default "You", headcount 1). Location is a FLAG, never a
+block: not captured / site has no location / inside site / outside site, with haversine distance and the
+note "Location captured on the phone, not verified." Already checked in at the same site -> warning
+"Already checked in at X since HH:MM." Checked in at ANOTHER site -> warning "... Check out first."
+(a person is on one site at a time). Check-out without a check-in -> rejected. Check-out records the
+duration. Deleting a check-out record reopens the check-in (open state is derived from the rows).
+
+Status and checklist: the work-item names come from a configurable global checklist (demo data adds
+Excavation, Foundation, Column work, Slab work, Brickwork, Plastering, Electrical, Plumbing, Painting,
+Handover). The stored task is always the exact catalogue name, never the spoken sentence (a bug early on:
+a Hindi sentence became its own work item). Unknown item -> rejected with the known list; missing task ->
+needs_clarification. Percent can only go UP: lower -> rejected "Slab work at Tower B is already 60%.
+Progress cannot go down; delete the entry if it was wrong."; equal -> warning. Wrong work items and
+attendance records can be deleted (audit row written). Stock transactions cannot be deleted (the ledger
+is the audit trail; a correction is a new opposite entry).
+
+Transfer: both sites and the material must exist, source stock must cover it, source differs from
+destination; two ledger rows, one reference.
+
+Insights: forecast = 7-day moving average of issued quantity; days_left = stock / rate;
+suggested_reorder = max(0, ceil(7 * rate - stock)); level critical (<=2 days), soon (<=5), ok.
+Unusual issue = quantity far above the median of the previous 14 days of daily issue totals (robust
+z-score with a floor on the spread, at least 5 days of history, quantity >= 2x typical); shown as a
+warning in the validate stage and in the message, never blocks. All figures are labelled estimates.
+
+Reply in the user's language: after the result is decided, the LLM rewrites the English message in the
+language and script of the utterance. Rules: write numbers with digits 0-9 (normalise Indic digits
+before checking), mention every item, add nothing. Guard: the set of numbers in the reply must equal the
+set in the English message, else fall back to the English message and report reply_provider "none".
+The reply token cap grows with the message length (Indic scripts use many tokens). Failure, timeout or
+no key also falls back. The reply never changes facts.
+
+Frontend (final layout): top bar with the wordmark (Nirmaan in DM Sans bold, "Voice" in DM Serif
+Display italic in the accent blue, Kit in DM Sans bold, a small sound-wave mark, an "India Runs on Voice" tag) and the
+provider dropdowns for speech and LLM with live / simulated / key not set badges (no model name text
+after the selector). Left column: tabs Setup and My Data, each an accordion where one section is open
+at a time and clicking the open header collapses it. Setup: Sites (name, coordinates and radius on one
+line with a pencil edit icon, inline editor, divider before the add form), Stock (per-site collapsible
+blocks with a small delete cross), Checklist, Demo data. My Data: Current stock, Requisitions, Attendance,
+Progress, Insights, Recent activity, Reset transactions. Per-site blocks collapse to the name only.
+Centre: the phone: status bar, wordmark title, location pill and "Checked in at X / Not checked in" chip,
+a CENTRED mic with "Tap to speak", one reply bubble, approve/cancel buttons for a shortage, an animated
+SVG map card for attendance (dashed radius circle, site pin, user dot, distance, status chip, "Open in
+Google Maps" link; no map library and no key). Right: the six stages as a vertical workflow with
+animated connectors after each response, expandable input and output, the last or failing stage
+marked, and the transaction result card. A text box with sample phrases appears only when speech
+is unavailable or with the URL query ?text=1. Below: "How it works" (roles framing, Setup tab,
+My Data tab, what you can say, what happens after you speak, honesty line, 4-step demo script) beside
+the demo video embed (youtube-nocookie, id from VITE_DEMO_VIDEO_ID; placeholder "Demo video coming
+soon" when unset). Responsive: no horizontal overflow at 390, 768, 1100, 1440 px. Accessible: 44 px
+targets for primary actions, visible focus, aria labels, prefers-reduced-motion, contrast >= 4.5:1.
+
+Theme: copy the event website's tokens: cream #FFFFEB page, white cards, ink #1A1A1A, hairline #E4E4D0,
+accent #0041CA (hover #0033A3), deep green #034F46 for success, lavender #F0D7FF for simulated, orange
+#FFA946 tints for warnings. One accent, colour only where it carries status.
+
+--------------------------------------------------------------------------------------------------
+6. LESSONS: EVERY TRAP WE ACTUALLY HIT (put these into the agent briefs)
+--------------------------------------------------------------------------------------------------
+
+LLM and provider traps
+ - OpenAI gpt-6 and gpt-5.x models reject max_tokens and temperature=0 and spend the whole cap on
+   hidden reasoning unless reasoning_effort="none" (the response came back empty and extraction
+   "failed"). gpt-5 base, mini and nano accept "minimal". gpt-4o and gpt-4.1 families are classic:
+   max_completion_tokens plus temperature 0, no reasoning_effort. Pick parameters from the model name.
+   Local llama.cpp servers take max_tokens (300 for extraction) and temperature. A 150-token cap cut a
+   small local model's JSON in the middle ("Unterminated string").
+ - A prompt line that says "there is only one site, Tower A" made the LLM overwrite a spoken "Tower C"
+   with "Tower A". Never encode catalogue facts as shortcuts; pass the catalogue and tell the model to
+   output the catalogue spelling and, if nothing matches, to copy the spoken text unchanged so that
+   validation rejects it.
+ - Small models copy Hindi and Bengali names instead of mapping them. Fix with an explicit instruction
+   to output the catalogue (Latin) spelling of the name that sounds or means the same.
+ - A compact prompt is part of the budget: catalogue as "Site: material unit, ..." lines, short
+   instructions, capped output (extraction 150, reply 80 plus growth), temperature 0 where supported.
+ - Colloquial attendance phrases ("I left", "বেরোলাম") were classified UNKNOWN until the intent
+   definitions said "reached/entered" and "left/exited".
+ - A single `material` field cannot hold "cement and steel": add a `materials` list and treat a
+   material-less stock query as an overview.
+ - The reply LLM answered only what was asked (dropped items) and wrote Bengali digits; the number
+   guard correctly fell back to English each time. Fix: normalise Indic digits, instruct "mention every
+   item", scale the token cap.
+ - Translation (Sarvam translate mode) inherits speech errors ("সাইটে" heard as "60-এ").
+ - Parallel rule-parser bug: choosing a site prefix with max() over a set was order-dependent and made a
+   test flaky. Never depend on set ordering.
+
+Speech traps
+ - Sarvam REST accepts 30 s of audio. Push-to-talk commands fit; long files need the batch API.
+ - faster-whisper 1.2.1 decodes through PyAV and PyAV 19 rejects its metadata_errors argument
+   ("open() got an unexpected keyword argument"). Do not use PyAV: decode with ffmpeg to 16 kHz mono
+   float32 and pass a numpy array.
+ - Whisper detected a 1-second English clip as Japanese. Restrict language detection to English and the
+   Indian languages (detect_language, then pick the best allowed code). Cap max_new_tokens (160) and set
+   condition_on_previous_text=False: a Bengali clip looped for 48 s. Serialise calls with a lock.
+ - The browser records WebM; Sarvam accepts it directly; Wispr and Whisper need ffmpeg.
+
+Docker and environment traps
+ - Compose build context is the repo root: without a root .dockerignore the build uploads models, .venv
+   and node_modules and fails with "no space left on device". Prune dangling images; keep volumes.
+ - ffmpeg from apt was a 420 MB layer. Use `COPY --from=mwader/static-ffmpeg:8.1.2 /ffmpeg
+   /usr/local/bin/ffmpeg` (pin a tag).
+ - Quiet logs: uvicorn --no-access-log --log-level warning; nginx access_log off and the base nginx.conf
+   error_log set to warn (sed in the Dockerfile); scripts/up.sh prints one line. Without buildx the legacy
+   builder prints every step; `brew install docker-buildx` fixes it (a machine change: ask).
+ - env_file keeps "# comment" values (see section 2). The backend sanitises them; the example file has
+   comments on their own lines. Compose must hard-code LLM_BASE_URL=http://llm:8080/v1 for the backend.
+ - The backend container mounts ./models read-only at /models. The default compose start downloads and
+   starts nothing extra. Do not use bind-mounted .env inside the image.
+ - Frontend dependency changes must update package-lock.json because the Dockerfile uses `npm ci`.
+ - A webhook URL value that is not http(s) must be ignored, not used (UnsupportedProtocol broke approvals).
+ - uvicorn sync endpoints run in a thread pool; guard the heavy Whisper model with a lock.
+
+Data and UX traps
+ - Demo data must be idempotent. "Reset transactions" keeps the setup AND the demo history; "Wipe setup"
+   clears everything. Stock is always derived from opening stock plus ledger.
+ - A hidden empty state caused "Load demo data" confusion; the same button exists on the phone and in
+   Setup and must work from a clean database (test it in headless Chrome).
+ - The phone's mic block must stay centred: use a three-row grid (top 1fr, mic auto, bottom 1fr) so the
+   location card or a long reply does not push the mic down. The phone screen is white with a very faint
+   blueprint grid (24 px squares, 6% blue lines) that the user asked to keep, and the mic has two soft
+   concentric rings.
+ - Unknown site on check-in is a validation rejection; the "Checked in at" chip only changes on a
+   successful check-in. Refuse a check-in at a second site while checked in.
+ - Collapsing: a menu section header must collapse itself when clicked, not only expand another.
+ - Raw floats in the UI ("514.29 pieces a day") look broken: one decimal, whole numbers from 100 up.
+ - Prefer plain dividers over nested cards; remove thick coloured side borders (a design detector flags them).
+ - SQLite CURRENT_TIMESTAMP values are UTC without a marker: mark them as UTC before formatting, or a requisition
+   made at 15:47 shows as 10:17.
+ - Case-insensitive everywhere: a site added as "tower a" broke stock after demo data used "Tower A". Compare and
+   join sites and materials without case. Route names with "/" need {name:path} routes.
+ - Normalise model output: a pronoun such as "me" or "I" is not a person's name (check-out then looked for a
+   different person than check-in); absurd or non-finite quantities (a 400-digit number) are "missing", never a
+   500; cap input text length; an edit of opening stock must not make derived stock negative; re-validate at
+   approve time (the material may have been deleted); block deleting a site that has a raised requisition.
+ - The LLM may map a rare unknown material to a similar configured one (Hindi bajri/gravel read as Sand in
+   our matrix, twice). Prompt wording reduces it and the unit check catches some; state it as a limit.
+ - Colima only shares $HOME with containers: a test folder under /private/tmp mounts empty. A second test
+   container next to Whisper plus the local LLM can be OOM-killed (exit 137) in a 2 GiB VM.
+ - Agents' own claims of "verified" are weak: they did not open Setup > Stock or the Hindi bubble in a
+   browser. Read screenshots at 1440 and 390 px yourself.
+
+--------------------------------------------------------------------------------------------------
+7. TEST STRATEGY (what to build and run)
+--------------------------------------------------------------------------------------------------
+
+ - Backend pytest (offline, no network, rules provider, keys stripped in conftest): at least one test per
+   rule in section 5, plus: startup with no keys, migration of an old database, idempotent approve,
+   unit conversion, shortage then approve, stock query single, several and all, attendance edge cases,
+   checklist guard, lowering rejected, delete rules and 409s, insights maths on known series, provider
+   availability and 400 on unavailable choice, comment-text env values ignored, reply digit normalisation.
+   The reference build has 107 passing tests (plus 1 skipped that needs ffmpeg, which only exists in Docker).
+ - scripts/e2e (run against a scratch backend on its own port and DB, never the user's stack):
+   a) fuzz_api.py: 2500+ randomized operations with an in-memory oracle (stock, attendance, requisitions,
+      checklist), three seeds, asserts no 5xx, contract shapes, stock never negative.
+   b) llm_matrix.py (MATRIX_LLM=openai|anthropic|local selects the provider; the local model is only reachable
+      inside the compose network, so run it in a one-off container): 204 phrases, up to 350 real LLM calls, 6 workers, English / Hindi / Bengali, site styles Tower /
+      Block / Wing / Plot, colloquial variants, single / several / all stock queries, unknown site,
+      unit mismatch, missing fields, gibberish, check-in at a second site, lowering progress. Reference results:
+      OpenAI gpt-4.1-mini 193/204, Anthropic claude-haiku-5-5 173/204 (28 of the 31 misses are safe clarification
+      questions instead of rejections), rules parser 138/204, local Qwen 0.5B 5/204.
+   c) ui_flows.mjs: headless Chrome over the DevTools protocol (no npm packages) clicking every flow
+      with zero console errors: add site and material, text injection through ?text=1, checklist add and
+      wrong-entry delete, demo data from the phone and from Setup, wipe, every My Data section.
+ - Visual: screenshot at 1440x900 and 390x844 after every UI round and READ them.
+ - Design detector: run the Impeccable detector once after UI work and fix real findings.
+
+--------------------------------------------------------------------------------------------------
+8. DEFINITION OF DONE
+--------------------------------------------------------------------------------------------------
+
+ [ ] Clean clone, no .env: `docker compose up --build` starts, main screen shows, health says
+     key not set / simulated, nothing crashes.
+ [ ] With keys: Sarvam speech and the LLM live; a spoken Hindi or Bengali receipt completes end to end;
+     the reply comes back in the same language; the right panel shows all six stages with measured ms.
+ [ ] Setup from empty: add sites in any naming style, materials, checklist; every flow in section 0 works.
+ [ ] Shortage -> tick button (raise to manager) -> requisition listed. Attendance in, refused second site, out.
+     Progress up allowed, down refused, wrong entry deletable. Stock query single, several, all.
+ [ ] Insights shows a forecast and an unusual-issue example from demo data, labelled estimates.
+ [ ] Provider dropdowns switch live; unavailable options disabled with reasons.
+ [ ] Whisper small and the optional Qwen model downloaded into models/ and shown as available;
+     measured quality written in the README honestly.
+ [ ] Backend tests and e2e campaign pass; screenshots read at 1440 and 390; no console errors.
+ [ ] README accurate (quick start, env table, stop/restart, quiet start, local models, honest limits).
+ [ ] README, idea.txt, impact.txt consistent with the product. Pitch deck PDF with real text and the
+     four required topics. Demo video recorded (human). Repo pushed public (human). Keys rotated (human).
+ [ ] No invented numbers anywhere. The simulated connector, untested adapters and the two-company
+     evidence are stated openly in the README and in the deck.
+
+--------------------------------------------------------------------------------------------------
+9. THE FIRST THREE THINGS TO DO NOW
+--------------------------------------------------------------------------------------------------
+
+ 1. Read the hackathon files if present (submission-brief.txt, requirements.txt) and confirm the
+    deliverables and the deadline with the human in one message. Check the Round 2 problem statement.
+ 2. Write docs/CONTRACT.md and a README skeleton, create .gitignore and .dockerignore, commit nothing secret.
+ 3. Spawn wave 1 (A1 to A4) in the background with the brief template, then wait for notifications.
