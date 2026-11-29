@@ -15,7 +15,7 @@ FROM nginx:alpine
 
 # nginx fills ${PORT} and ${BACKEND_URL} into this template at start (defaults suit docker compose; Railway sets its own)
 COPY frontend/nginx.conf.template /etc/nginx/templates/default.conf.template
-ENV PORT=3000 BACKEND_URL=http://backend:8000
+ENV PORT=3000 BACKEND_URL=http://backend:8000 RESOLVER=127.0.0.11
 # warn-level error log: no startup notices in `docker compose up` output
 RUN sed -i 's|^error_log .*|error_log /dev/stderr warn;|' /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html

@@ -8,8 +8,12 @@ server {
     client_max_body_size 30m;
     access_log off;
 
+    # re-resolve the backend name (a variable makes nginx look it up again): its address changes on each redeploy
+    resolver ${RESOLVER} valid=5s;
+
     location /api/ {
-        proxy_pass ${BACKEND_URL};
+        set $backend ${BACKEND_URL};
+        proxy_pass $backend;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
