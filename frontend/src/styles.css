@@ -118,6 +118,7 @@ pre { margin: 0; padding: var(--s-3); background: var(--fill); border-radius: va
 .ratio iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .ratio.placeholder { display: grid; place-items: center; background: var(--card); border: 1px dashed var(--field); color: var(--muted); font-weight: 600; }
 .demo-text { min-width: 0; }
+.demo-video h2 { margin: 0 0 var(--s-3); font-size: var(--text-xl); }
 .demo-video { align-self: start; position: sticky; top: 80px; }
 
 /* left panel: tabs and cards */
@@ -254,7 +255,6 @@ pre { margin: 0; padding: var(--s-3); background: var(--fill); border-radius: va
 .brand-tag { font-size: var(--text-xs); font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: var(--pill); padding: 1px var(--s-2); white-space: nowrap; }
 .phone-title { display: flex; justify-content: center; }
 .phone-title .brand { font-size: var(--text-lg); }
-.built-for { font-size: var(--text-xs); color: var(--muted); margin-top: var(--s-4); }
 .strip-items { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); align-items: center; }
 .strip-item { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); color: var(--muted); }
 .strip-item label { display: inline-flex; align-items: center; gap: var(--s-2); }

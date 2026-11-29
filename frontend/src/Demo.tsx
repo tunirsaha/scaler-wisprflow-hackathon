@@ -1,4 +1,4 @@
-const VIDEO_ID = (import.meta.env.VITE_DEMO_VIDEO_ID ?? '').trim()
+const VIDEO_ID = (import.meta.env.VITE_DEMO_VIDEO_ID ?? '5FnBt7R6MHs').trim()
 
 export default function Demo({ site }: { site?: string }) {
   const at = site ?? 'your first site'
@@ -54,9 +54,9 @@ export default function Demo({ site }: { site?: string }) {
         <ol>
           {STEPS.map((s) => <li key={s}>{s}</li>)}
         </ol>
-        <p className="muted built-for">Built for India Runs on Voice, a Scaler x Wispr Flow hackathon</p>
       </div>
       <div className="demo-video">
+        <h2>Demo Video</h2>
         {VIDEO_ID ? (
           <div className="ratio">
             <iframe
