@@ -1,5 +1,7 @@
 # NirmaanVoiceKit
 
+![NirmaanVoiceKit: voice layer for construction and realty software](NirmaanVoiceKit-Thumbnail.png)
+
 NirmaanVoiceKit is a voice layer (SDK) for construction and realty companies, designed to sit on top of the software they already use. In the phone view you tap the mic and speak in any language: a stock receipt or issue, a stock question, a transfer, a check-in or check-out, a work-progress update. Speech is transcribed, an LLM extracts a structured command, deterministic code validates it against your own sites, materials, units, stock and checklist, shortages are raised to the manager as a requisition, and a labelled simulated connector books the result (no real ERP is connected). The phone shows a short friendly reply in the language you spoke; the right-hand panel shows every pipeline stage and what it received and produced.
 
 **Submission files in this repository:**
@@ -86,7 +88,7 @@ Default selection without overrides:
 
 `STT_PROVIDER` and `LLM_PROVIDER` override these defaults.
 
-**Anthropic**: set `ANTHROPIC_API_KEY`, then pick Anthropic in the LLM dropdown. Default model `claude-haiku-5-5` (smallest current Claude; override with `LLM_MODEL`). Extraction uses structured outputs (`output_config` json_schema); thinking is disabled and no sampling parameters are sent, because Haiku 5.5 rejects them. Written against the official docs (see the comment in `backend/app/llm/anthropic_llm.py`); not yet verified with a live key.
+**Anthropic**: set `ANTHROPIC_API_KEY`, then pick Anthropic in the LLM dropdown. Default model `claude-haiku-5-5` (smallest current Claude; override with `LLM_MODEL`). Extraction uses structured outputs (`output_config` json_schema); thinking is disabled and no sampling parameters are sent, because Haiku 5.5 rejects them. Written against the official docs (see the comment in `backend/app/llm/anthropic_llm.py`) and tested live with `claude-haiku-5-5` (see Limits).
 
 ## Configuration
 
@@ -108,6 +110,9 @@ Copy `.env.example` to `.env` and fill in only what you need. Keep comments on t
 | `WHISPER_MODEL_DIR` | Folder of the local Whisper model. Default `/models/faster-whisper-small` (see Local speech-to-text) |
 | `LLM_PROVIDER` | Optional override: `openai`, `anthropic`, `local` or `rules` |
 | `CONNECTOR_WEBHOOK_URL` | Optional. When set, approved actions are POSTed here; a 2xx response counts as booked |
+| `WISPR_LANGUAGES` | Optional. Comma-separated language hint list sent to Wispr Flow. Default `en,hi,bn,ta,te,mr,gu,kn,ml,pa,ur`; empty means auto-detect |
+| `WHISPER_THREADS` | Optional. CPU threads for local Whisper |
+| `TZ` | Optional. Time zone for attendance times. Default `Asia/Kolkata` |
 | `DB_PATH` | SQLite file path. Default `backend/data/app.db`; the Docker image sets `/data/app.db` |
 
 ### Setup in the app
@@ -217,10 +222,10 @@ Result: no model under 700 MB passed our extraction test. They mislabel intent, 
 
 ## Limits
 
-- Prototype. SQLite, a single instance, no authentication, and approve or reject as the only decision step.
-- Approving a shortage raises a purchase request for the short quantity only. It does not issue the stock that was available.
-- Only material receipt, issue, stock query and purchase request are implemented. Transfers, returns, attendance and status updates are not built yet.
-- Not tested with spoken Hindi or Bengali audio, only typed text and one English audio clip.
+- Prototype. SQLite, a single instance, no authentication, and no manager decision step: a shortage the user approves is only raised as a requisition "to the manager".
+- Approving a shortage raises a requisition for the short quantity only. It does not issue the stock that was available.
+- Built: receipt, issue, stock query (one, several or all items), transfer, shortage requisition, attendance with phone location (a flag, never a block), and checklist progress. Returns are not built.
+- Speech was tested on short generated and recorded clips (Sarvam for Hindi and Bengali, local Whisper for Hindi and English), not on real site audio or noise.
 - The LLM can map a rare unknown material to a similar configured one (in our phrase matrix, Hindi "बजरी" (gravel) was read as Sand twice). Unknown-material rejections are reliable for clearly different words and unit checks still apply, but review critical entries.
 - Non-ASCII site names that differ only by letter case (for example "Éclair" and "éclair") are not treated as the same site.
 - No real ERP is connected. The default connector is a simulator; nothing is written to an ERP unless `CONNECTOR_WEBHOOK_URL` is set and returns 2xx.
